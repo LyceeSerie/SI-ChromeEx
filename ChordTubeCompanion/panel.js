@@ -1,13 +1,32 @@
 import { parseChord, guitarVoicings, sortVoicings, pianoNotes, degreeForChord, scalePitchClasses, NAMES } from './music.js';
 import { horizontalFret, midiRoll, noteColor, noteNames } from './visuals.js';
 import { LiveFeed } from './live-feed.js';
+import { circleOfFifths, KeyJourney } from './circle-of-fifths.js';
 const $ = id => document.getElementById(id);
-let settings = { view: 'fret', mode: 'low', inversion: 0, midiSource: 'piano' };
+let settings = { view: 'fret', mode: 'low', inversion: 0, midiSource: 'piano', fifthsOpen:true };
 let chord = null, shapes = [], index = 0, previous = null, manual = false, signature = '', audio;
 let lastTab = null, lastUrl = null;
 let history = [], nextSymbol = '';
 let currentKey = '', modulationKey = '';
+const keyJourney=new KeyJourney();
+let fifthsSignature='';
+const shortKey=key=>key.replace(/\s+major$/,'').replace(/\s+minor$/,'m');
+function renderFifths(){
+  const next=manual?'':modulationKey;
+  $('fifths-toggle').setAttribute('aria-expanded',String(settings.fifthsOpen));
+  $('fifths-body').hidden=!settings.fifthsOpen;
+  $('fifths-chevron').textContent=settings.fifthsOpen?'▾':'▸';
+  const from=next?currentKey:keyJourney.previous;
+  const to=next||currentKey;
+  $('fifths-route').textContent=from&&to?`${shortKey(from)} → ${shortKey(to)}`:shortKey(currentKey)||'—';
+  const key=JSON.stringify([currentKey,next,keyJourney.previous]);
+  if(settings.fifthsOpen&&fifthsSignature!==key){
+    fifthsSignature=key;
+    $('fifths-visual').innerHTML=circleOfFifths(currentKey,next,keyJourney.previous);
+  }
+}
 function renderHarmony() {
+  renderFifths();
   $('current-key').textContent=currentKey;
   $('current-key').hidden=!currentKey;
   $('next-key').textContent=modulationKey;
@@ -99,8 +118,9 @@ function setChord(symbol, force=false) {
   } catch(error) { chord=null; shapes=[]; index=0; history=[]; $('message').textContent=error.message; }
   render();
 }
-function clear(message) { chord=null; shapes=[]; index=0; previous=null;history=[];nextSymbol='';currentKey='';modulationKey=''; $('chord').textContent='—'; $('next').textContent='—'; $('message').textContent=message; render(); }
+function clear(message) { chord=null; shapes=[]; index=0; previous=null;history=[];nextSymbol='';currentKey='';modulationKey='';keyJourney.reset(); $('chord').textContent='—'; $('next').textContent='—'; $('message').textContent=message; render(); }
 function save() { chrome.storage.local.set({preferences:settings}).catch(console.error); }
+$('fifths-toggle').addEventListener('click',()=>{settings.fifthsOpen=!settings.fifthsOpen;save();renderFifths();});
 document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{settings.view=b.dataset.view;save();render();}));
 $('voicing-mode').addEventListener('change',()=>{settings.mode=$('voicing-mode').value; shapes=chord?sortVoicings(guitarVoicings(chord),settings.mode,previous):[];index=0;updateSnapshot();save();render();});
 $('inversion').addEventListener('change',()=>{settings.inversion=Number($('inversion').value);updateSnapshot();save();render();});
@@ -147,6 +167,7 @@ function applyState(tabId,state) {
   const keyChanged=currentKey!==(state.key||'')||modulationKey!==(state.modulationKey||'');
   nextSymbol=state.next||'';
   currentKey=state.key||'';modulationKey=state.modulationKey||'';
+  keyJourney.update(currentKey);
   $('song').textContent=state.title; $('next').textContent=nextSymbol||'—';
   const key=`${tabId}|${state.url}|${state.chord}`;
   const chordChanged=signature!==key;
@@ -192,7 +213,7 @@ chrome.tabs.onUpdated?.addListener((tabId,change)=>{
 });
 async function init(){
   try{const stored=(await chrome.storage.local.get('preferences')).preferences;
-    if(stored){settings.view=['fret','piano','midi'].includes(stored.view)?stored.view:'fret';settings.mode=['low','high','smooth'].includes(stored.mode)?stored.mode:'low';settings.inversion=[0,1,2,3].includes(stored.inversion)?stored.inversion:0;settings.midiSource=stored.midiSource==='guitar'?'guitar':'piano';}
+    if(stored){settings.view=['fret','piano','midi'].includes(stored.view)?stored.view:'fret';settings.mode=['low','high','smooth'].includes(stored.mode)?stored.mode:'low';settings.inversion=[0,1,2,3].includes(stored.inversion)?stored.inversion:0;settings.midiSource=stored.midiSource==='guitar'?'guitar':'piano';settings.fifthsOpen=stored.fifthsOpen!==false;}
   }catch{}
   $('voicing-mode').value=settings.mode;$('inversion').value=settings.inversion;$('midi-source').value=settings.midiSource;render();poll();setInterval(poll,1000);
 }

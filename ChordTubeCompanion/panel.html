@@ -11,6 +11,10 @@
       <div class="chord-line"><h1 id="chord">—</h1></div><strong id="next">—</strong>
       <span id="degree" aria-label="現在キーに対するディグリー" hidden></span><span id="next-degree" aria-label="次のコードのディグリー" hidden></span>
     </section>
+    <section class="fifths-card" aria-label="転調の表示">
+      <button id="fifths-toggle" type="button" aria-expanded="true" aria-controls="fifths-body"><span>五度圏</span><span id="fifths-route">—</span><span id="fifths-chevron" aria-hidden="true">▾</span></button>
+      <div id="fifths-body"><div id="fifths-visual"></div><div class="fifths-legend"><span class="fifths-current">● 現在</span><span class="fifths-next">● 予告</span><span class="fifths-previous">○ 直前</span></div></div>
+    </section>
     <nav aria-label="表示切り替え"><button data-view="fret" aria-pressed="true">押さえ方</button><button data-view="piano" aria-pressed="false">鍵盤</button><button data-view="midi" aria-pressed="false">MIDI</button></nav>
     <section class="card">
       <div class="card-head"><h2 id="view-title">CHORD SHAPE</h2><span id="tuning">E A D G B E</span></div>

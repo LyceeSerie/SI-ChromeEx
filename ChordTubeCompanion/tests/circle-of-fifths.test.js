@@ -1,0 +1,40 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {circleKey,circleOfFifths,KeyJourney} from '../circle-of-fifths.js';
+test('fifths order, relative minor and enharmonic keys share the correct positions',()=>{
+  assert.deepEqual(circleKey('C major'),{slot:0,minor:false});
+  assert.deepEqual(circleKey('G major'),{slot:1,minor:false});
+  assert.deepEqual(circleKey('D major'),{slot:2,minor:false});
+  assert.deepEqual(circleKey('F major'),{slot:11,minor:false});
+  assert.deepEqual(circleKey('A minor'),{slot:0,minor:true});
+  assert.deepEqual(circleKey('C minor'),{slot:9,minor:true});
+  assert.deepEqual(circleKey('Gb major'),circleKey('F# major'));
+  assert.deepEqual(circleKey('D# minor'),circleKey('Eb minor'));
+  assert.equal(circleKey('—'),null);
+});
+test('circle highlights the current, upcoming and previous keys distinctly',()=>{
+  const svg=circleOfFifths('G major','D major','C major');
+  assert.ok(svg.includes('data-key="G" data-state="current"'));
+  assert.ok(svg.includes('data-key="D" data-state="next"'));
+  assert.ok(svg.includes('data-key="C" data-state="previous"'));
+  assert.equal((svg.match(/<g data-key=/g)||[]).length,24);
+  assert.ok(svg.includes('stroke-dasharray="4 3"'));
+  assert.ok(circleOfFifths('C major','A minor').includes('data-key="Am" data-state="next"'));
+  assert.ok(circleOfFifths('Gb major').includes('data-key="F#" data-state="current"'));
+  assert.ok(!circleOfFifths('').includes('data-state="current"'));
+  assert.ok(!circleOfFifths('<script>').includes('<script>'));
+});
+test('key transitions keep the last distinct key, distinguish relative minor, and reset',()=>{
+  const journey=new KeyJourney();
+  journey.update('C major');journey.update('G major');journey.update('G major');
+  assert.equal(journey.previous,'C major');
+  journey.update('E minor');assert.equal(journey.previous,'G major');
+  journey.update('F# major');journey.update('Gb major');
+  assert.equal(journey.previous,'E minor');
+  assert.equal(journey.current,'Gb major');
+  const svg=circleOfFifths(journey.current,'',journey.previous);
+  assert.ok(svg.includes('marker-end="url(#fifths-arrow)"'));
+  assert.ok(!svg.includes('stroke-dasharray="4 3"'));
+  journey.update('');assert.equal(journey.previous,'');
+  journey.update('C major');journey.reset();assert.equal(journey.current,'');
+});

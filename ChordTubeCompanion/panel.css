@@ -19,3 +19,11 @@
 .now #next-key{font-size:12px}
 #degree,#next-degree{color:#96c9ed;font-size:16px;font-weight:600;line-height:1.25;min-width:0;max-width:100%;overflow-wrap:anywhere}
 #next-degree{font-size:13px;text-align:right}
+.fifths-card{border:1px solid #303c3d;border-radius:12px;margin:0 0 16px;overflow:hidden;background:#192123}
+#fifths-toggle{display:flex;align-items:center;gap:8px;width:100%;padding:9px 12px;border-radius:0;background:transparent;text-align:left;font-size:12px}
+#fifths-route{flex:1;min-width:0;text-align:right;color:#a9c5b2;font-size:11px;overflow-wrap:anywhere}
+#fifths-chevron{color:#8a9c91}
+#fifths-body{display:grid;grid-template-columns:minmax(0,1fr) 64px;gap:8px;align-items:center;padding:0 12px 10px}
+#fifths-visual{display:flex;justify-content:center;min-width:0}
+#fifths-visual svg{display:block;min-width:0;max-width:176px;max-height:none;width:100%;height:auto}
+.fifths-legend{display:flex;flex-direction:column;gap:12px;font-size:11px}.fifths-current{color:#b8edb9}.fifths-next{color:#f1c488}.fifths-previous{color:#7ca9c2}
