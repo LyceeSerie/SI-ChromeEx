@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ja">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ChordTube Companion</title><link rel="stylesheet" href="panel.css"></head>
+<body>
+  <header><span class="brand">♫ CHORDTUBE COMPANION</span><span id="status">接続待ち</span></header>
+  <main>
+    <p id="song">ChordTubeで曲を開いてください</p>
+    <section class="now" aria-label="現在と次のコード">
+      <span class="eyebrow" id="source">NOW PLAYING</span><span class="eyebrow next-heading">NEXT</span>
+      <p class="key-label" id="current-key" hidden></p><p class="key-label modulation" id="next-key" hidden></p>
+      <div class="chord-line"><h1 id="chord">—</h1></div><strong id="next">—</strong>
+      <span id="degree" aria-label="現在キーに対するディグリー" hidden></span><span id="next-degree" aria-label="次のコードのディグリー" hidden></span>
+    </section>
+    <nav aria-label="表示切り替え"><button data-view="fret" aria-pressed="true">押さえ方</button><button data-view="piano" aria-pressed="false">鍵盤</button><button data-view="midi" aria-pressed="false">MIDI</button></nav>
+    <section class="card">
+      <div class="card-head"><h2 id="view-title">CHORD SHAPE</h2><span id="tuning">E A D G B E</span></div>
+      <div id="visual" aria-label="コードの演奏位置"></div>
+      <p id="notes"></p><p id="message" role="status">曲を再生するとコードが表示されます。</p>
+    </section>
+    <section class="controls">
+      <label id="midi-options" hidden>MIDI表示の音<select id="midi-source"><option value="piano">鍵盤のボイシング</option><option value="guitar">選択したギターのフォーム</option></select></label>
+      <label id="guitar-options">ボイシングの並び<select id="voicing-mode"><option value="low">低いポジション・押さえやすさ</option><option value="high">高いポジション</option><option value="smooth">前のフォームから移動を少なく</option></select></label>
+      <div id="piano-options" hidden><label>右手の転回形<select id="inversion"><option value="0">基本形</option><option value="1">第1転回形</option><option value="2">第2転回形</option><option value="3">第3転回形（4音以上）</option></select></label></div>
+      <div class="stepper" id="shape-controls"><button id="prev" aria-label="前のボイシング">←</button><span id="shape-count">0 / 0</span><button id="forward" aria-label="次のボイシング">→</button></div>
+      <button class="play" id="play" disabled>♪ このボイシングを試聴</button>
+      <button id="clear-history" hidden>音の履歴をクリア</button>
+    </section>
+    <details><summary>手動でコードを確認</summary><p>手動モード中は再生への追従を停止します。</p><form id="manual-form"><input id="manual" aria-label="コード名" placeholder="例: AbM7, Cm7(9), C/E" autocomplete="off"><button>表示</button></form><button id="live">再生中のコードに戻る</button></details>
+    <p class="footnote">標準チューニング・カポなし。コード名から生成した演奏例です。原曲の採譜やリズム譜ではありません。× = ミュート / ○ = 開放弦</p>
+  </main><script type="module" src="panel.js"></script>
+</body></html>

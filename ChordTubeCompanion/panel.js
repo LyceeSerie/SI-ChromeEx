@@ -1,0 +1,160 @@
+import { parseChord, guitarVoicings, sortVoicings, pianoNotes, degreeForChord, NAMES } from './music.js';
+import { horizontalFret, midiRoll } from './visuals.js';
+const $ = id => document.getElementById(id);
+let settings = { view: 'fret', mode: 'low', inversion: 0, midiSource: 'piano' };
+let chord = null, shapes = [], index = 0, previous = null, manual = false, signature = '', audio;
+let lastTab = null, lastUrl = null;
+let history = [], nextSymbol = '';
+let currentKey = '', modulationKey = '';
+function renderHarmony() {
+  $('current-key').textContent=currentKey;
+  $('current-key').hidden=!currentKey;
+  $('next-key').textContent=modulationKey;
+  $('next-key').hidden=manual||!modulationKey;
+  const degree=degreeForChord($('chord').textContent,currentKey);
+  $('degree').textContent=degree;$('degree').hidden=!degree;
+  const nextDegree=manual?'':degreeForChord($('next').textContent,modulationKey||currentKey);
+  $('next-degree').textContent=nextDegree;$('next-degree').hidden=!nextDegree;
+}
+const svg = body => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 240" role="img" aria-label="コードの演奏位置">${body}</svg>`;
+const text = (x,y,value,color='#d9e7db',size=14) => `<text x="${x}" y="${y}" fill="${color}" font-size="${size}" text-anchor="middle" font-family="monospace">${value}</text>`;
+function getPiano() { return pianoNotes(chord, Math.min(settings.inversion, chord.intervals.length-1)); }
+function snapshot() {
+  return {symbol:chord.symbol, piano:chord.empty?[]:getPiano(), guitar:shapes[index]?.notes.slice()||[]};
+}
+function updateSnapshot() {
+  if(chord && history.length) history[history.length-1]=snapshot();
+}
+function rollEntries() {
+  const entries=history.slice(-4).map((e,i,a)=>({symbol:e.symbol,notes:e[settings.midiSource],kind:i===a.length-1?'current':'history'}));
+  if(nextSymbol && !manual) try {
+    const next=parseChord(nextSymbol);
+    const notes=settings.midiSource==='piano'?pianoNotes(next, next.empty?0:Math.min(settings.inversion,next.intervals.length-1)):
+      sortVoicings(guitarVoicings(next),settings.mode,shapes[index])[0]?.notes || [];
+    entries.push({symbol:next.symbol,notes,kind:'next'});
+  } catch { /* Unrecognized next chord is not substituted. */ }
+  return entries;
+}
+function drawPiano(notes) {
+  // Adaptive range includes the separate bass and every right-hand note.
+  const start=Math.floor(Math.min(...notes)/12)*12, end=Math.floor(Math.max(...notes)/12)*12+11;
+  const isBlack=n=>[1,3,6,8,10].includes(n%12);
+  const whites=Array.from({length:end-start+1},(_,i)=>start+i).filter(n=>!isBlack(n));
+  const w=280/whites.length; let body='';
+  whites.forEach((n,i)=>{
+    const on=notes.includes(n), x=10+i*w;
+    body+=`<rect x="${x}" y="48" width="${w-1}" height="142" rx="2" fill="${on?'#b8edb9':'#e5ebe5'}"/>`;
+    if(on || n%12===0) body+=text(x+w/2,177,`${NAMES[n%12]}${Math.floor(n/12)-1}`,'#244433',Math.min(9,w*.56));
+  });
+  for(let n=start;n<=end;n++) if(isBlack(n)) {
+    const i=whites.indexOf(n-1), x=10+(i+1)*w-w*.32, on=notes.includes(n);
+    body+=`<rect x="${x}" y="48" width="${w*.64}" height="88" rx="2" fill="${on?'#74bd91':'#26312e'}"/>`;
+    if(on) body+=text(x+w*.32,119,'●','#152b1d',8);
+  }
+  body+=text(150,222,'左手ベース ＋ 右手コード','#9caf9f',12);
+  return svg(body);
+}
+function render() {
+  renderHarmony();
+  document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===settings.view)));
+  const midi=settings.view==='midi', piano=settings.view==='piano'||(midi&&settings.midiSource==='piano'), shape=shapes[index];
+  $('guitar-options').hidden=piano; $('piano-options').hidden=!piano; $('shape-controls').hidden=piano;
+  $('midi-options').hidden=!midi; $('clear-history').hidden=!midi;
+  $('visual').classList.toggle('roll-container',midi);
+  $('view-title').textContent=midi?'MIDI PIANO ROLL':piano?'PIANO VOICING':'CHORD SHAPE';
+  $('tuning').textContent=midi?'音高 ↑ / コード順 →':piano?'C4 = 中央ド':'1弦 ↑ / 6弦 ↓';
+  $('shape-count').textContent=`${shapes.length?index+1:0} / ${shapes.length}`;
+  $('prev').disabled=$('forward').disabled=shapes.length<2;
+  $('play').disabled=!chord || chord.empty || (!piano&&!shape);
+  $('visual').innerHTML=''; $('notes').textContent='';
+  if(midi && history.length) {
+    $('visual').innerHTML=midiRoll(rollEntries());
+    // Keep the current chord in view when new history pushes it to the right.
+    $('visual').scrollLeft=Math.max(0,46+(history.length-.5)*110-$('visual').clientWidth/2);
+    $('message').textContent='実線＝同じ高さの音、点線＝近い音への接続候補。横にスクロールできます。コード順の表示で、横幅は実際の音の長さを表しません。';
+    return;
+  }
+  if(!chord || chord.empty) return;
+  if(piano) {
+    const notes=getPiano(); $('visual').innerHTML=drawPiano(notes);
+    $('notes').textContent=notes.map(n=>`${NAMES[n%12]}${Math.floor(n/12)-1}`).join(' · ');
+    $('message').textContent='点灯した鍵盤が演奏音です。左手は最低音を担当します。';
+  } else if(shape) {
+    $('visual').innerHTML=horizontalFret(shape,chord.root);
+    $('notes').textContent=shape.notes.map(n=>NAMES[n%12]).join(' · ');
+    $('message').textContent='上から1弦 → 6弦、左から右へフレットが上がります。丸内はフレット番号。緑はルート、青はその他の構成音。';
+  } else $('message').textContent='15フレット以内・4フレット幅の候補がありません。鍵盤表示で構成音を確認できます。';
+}
+function setChord(symbol, force=false) {
+  if(!force && chord?.symbol===symbol) return;
+  if(shapes[index]) previous=shapes[index];
+  $('chord').textContent=symbol || '—';
+  try {
+    chord=parseChord(symbol); shapes=sortVoicings(guitarVoicings(chord),settings.mode,previous); index=0;
+    if(history.at(-1)?.symbol===chord.symbol) updateSnapshot();
+    else {history.push(snapshot());history=history.slice(-4);}
+    $('message').textContent=chord.empty?'コードなし / 再生を待っています。':'';
+  } catch(error) { chord=null; shapes=[]; index=0; history=[]; $('message').textContent=error.message; }
+  render();
+}
+function clear(message) { chord=null; shapes=[]; index=0; previous=null;history=[];nextSymbol='';currentKey='';modulationKey=''; $('chord').textContent='—'; $('next').textContent='—'; $('message').textContent=message; render(); }
+function save() { chrome.storage.local.set({preferences:settings}).catch(console.error); }
+document.querySelectorAll('[data-view]').forEach(b=>b.addEventListener('click',()=>{settings.view=b.dataset.view;save();render();}));
+$('voicing-mode').addEventListener('change',()=>{settings.mode=$('voicing-mode').value; shapes=chord?sortVoicings(guitarVoicings(chord),settings.mode,previous):[];index=0;updateSnapshot();save();render();});
+$('inversion').addEventListener('change',()=>{settings.inversion=Number($('inversion').value);updateSnapshot();save();render();});
+$('midi-source').addEventListener('change',()=>{settings.midiSource=$('midi-source').value;save();render();});
+$('clear-history').addEventListener('click',()=>{history=chord?[snapshot()]:[];render();});
+function step(delta) { if(shapes.length) {index=(index+delta+shapes.length)%shapes.length;updateSnapshot();render();} }
+$('prev').addEventListener('click',()=>step(-1)); $('forward').addEventListener('click',()=>step(1));
+$('manual-form').addEventListener('submit',e=>{e.preventDefault();if(!manual)history=[];manual=true;nextSymbol='';$('next').textContent='—';$('source').textContent='MANUAL';setChord($('manual').value,true);});
+$('live').addEventListener('click',()=>{manual=false;signature='';previous=null;$('source').textContent='NOW PLAYING';clear('再生中のコードを取得しています…');poll();});
+let voices=[];
+$('play').addEventListener('click',async()=>{
+  if(!chord || chord.empty) return;
+  audio ||= new AudioContext(); await audio.resume();
+  voices.forEach(v=>{try{v.stop();}catch{}});voices=[];
+  const notes=settings.view==='piano'||(settings.view==='midi'&&settings.midiSource==='piano')?getPiano():shapes[index]?.notes || [];
+  const now=audio.currentTime;
+  notes.forEach((n,i)=>{
+    const osc=audio.createOscillator(), gain=audio.createGain(), at=now+i*.025;
+    osc.type='triangle'; osc.frequency.value=440*2**((n-69)/12);
+    gain.gain.setValueAtTime(0,at); gain.gain.linearRampToValueAtTime(.12/Math.sqrt(notes.length),at+.015);gain.gain.exponentialRampToValueAtTime(.0001,at+1.5);
+    osc.connect(gain).connect(audio.destination);osc.start(at);osc.stop(at+1.6);voices.push(osc);
+    osc.onended=()=>{osc.disconnect();gain.disconnect();};
+  });
+});
+let busy=false;
+async function poll() {
+  if(busy) return; busy=true;
+  try {
+    const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+    if(tab?.id!==lastTab){lastTab=tab?.id;lastUrl=null;signature='';previous=null;if(!manual)clear('接続中…');}
+    let state;
+    try { state=await chrome.tabs.sendMessage(tab.id,{type:'CHORDTUBE_READ'}); }
+    catch { state={status:'unavailable'}; }
+    $('status').textContent=state.status==='connected'?'● 接続中':'○ 未接続';
+    if(manual) return;
+    if(state.url!==lastUrl){lastUrl=state.url;clear('接続中…');signature='';}
+    if(state.status!=='connected') {
+      const key=state.status;
+      if(signature!==key){signature=key;clear(state.status==='waiting'?'ChordTubeのプレーヤーを読み込み中です。曲を再生してください。':'ChordTubeの動画ページを開いてください。拡張を読み込んだ直後はページを再読み込みしてください。');$('song').textContent='ChordTubeで曲を開いてください';}
+      return;
+    }
+    const nextChanged=nextSymbol!==(state.next||'');
+    nextSymbol=state.next||'';
+    currentKey=state.key||'';modulationKey=state.modulationKey||'';
+    $('song').textContent=state.title; $('next').textContent=nextSymbol||'—';
+    const key=`${tab.id}|${state.url}|${state.chord}`;
+    if(signature!==key){signature=key;setChord(state.chord);}
+    if(nextChanged && settings.view==='midi')render();
+    renderHarmony();
+  } catch { if(!manual) clear('タブに接続できません。ChordTubeを開き直してください。'); }
+  finally {busy=false;}
+}
+async function init(){
+  try{const stored=(await chrome.storage.local.get('preferences')).preferences;
+    if(stored){settings.view=['fret','piano','midi'].includes(stored.view)?stored.view:'fret';settings.mode=['low','high','smooth'].includes(stored.mode)?stored.mode:'low';settings.inversion=[0,1,2,3].includes(stored.inversion)?stored.inversion:0;settings.midiSource=stored.midiSource==='guitar'?'guitar':'piano';}
+  }catch{}
+  $('voicing-mode').value=settings.mode;$('inversion').value=settings.inversion;$('midi-source').value=settings.midiSource;render();poll();setInterval(poll,250);
+}
+init();

@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "ChordTube Companion",
+  "version": "1.2.5",
+  "description": "ChordTubeの再生中コードを横向きコードフォーム・鍵盤・MIDIピアノロールで表示します。",
+  "minimum_chrome_version": "116",
+  "permissions": ["sidePanel", "storage"],
+  "action": { "default_title": "ChordTube Companion を開く" },
+  "background": { "service_worker": "background.js" },
+  "side_panel": { "default_path": "panel.html" },
+  "content_scripts": [{
+    "matches": ["https://chordtube.net/*", "https://www.chordtube.net/*"],
+    "js": ["site-adapter.js", "content.js"],
+    "run_at": "document_idle"
+  }]
+}
