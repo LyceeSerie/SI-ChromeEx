@@ -1,5 +1,6 @@
 import { parseChord, guitarVoicings, sortVoicings, pianoNotes, degreeForChord, NAMES } from './music.js';
 import { horizontalFret, midiRoll } from './visuals.js';
+import { LiveFeed } from './live-feed.js';
 const $ = id => document.getElementById(id);
 let settings = { view: 'fret', mode: 'low', inversion: 0, midiSource: 'piano' };
 let chord = null, shapes = [], index = 0, previous = null, manual = false, signature = '', audio;
@@ -71,18 +72,18 @@ function render() {
     $('visual').innerHTML=midiRoll(rollEntries());
     // Keep the current chord in view when new history pushes it to the right.
     $('visual').scrollLeft=Math.max(0,46+(history.length-.5)*110-$('visual').clientWidth/2);
-    $('message').textContent='実線＝同じ高さの音、点線＝近い音への接続候補。横にスクロールできます。コード順の表示で、横幅は実際の音の長さを表しません。';
+    $('message').textContent='実線＝同じ高さの音、点線＝近い音への接続候補';
     return;
   }
   if(!chord || chord.empty) return;
   if(piano) {
     const notes=getPiano(); $('visual').innerHTML=drawPiano(notes);
     $('notes').textContent=notes.map(n=>`${NAMES[n%12]}${Math.floor(n/12)-1}`).join(' · ');
-    $('message').textContent='点灯した鍵盤が演奏音です。左手は最低音を担当します。';
+    $('message').textContent='';
   } else if(shape) {
     $('visual').innerHTML=horizontalFret(shape,chord.root);
     $('notes').textContent=shape.notes.map(n=>NAMES[n%12]).join(' · ');
-    $('message').textContent='上から1弦 → 6弦、左から右へフレットが上がります。丸内はフレット番号。緑はルート、青はその他の構成音。';
+    $('message').textContent='緑はルート、青はその他の構成音';
   } else $('message').textContent='15フレット以内・4フレット幅の候補がありません。鍵盤表示で構成音を確認できます。';
 }
 function setChord(symbol, force=false) {
@@ -123,38 +124,73 @@ $('play').addEventListener('click',async()=>{
     osc.onended=()=>{osc.disconnect();gain.disconnect();};
   });
 });
-let busy=false;
+let warmup = null;
+function prepareNext(symbol) {
+  if(warmup!==null) clearTimeout(warmup);
+  warmup=setTimeout(()=>{
+    warmup=null;
+    try {guitarVoicings(parseChord(symbol));} catch { /* Unsupported next chord. */ }
+  },0);
+}
+function applyState(tabId,state) {
+  if(tabId!==lastTab) return;
+  $('status').textContent=state.status==='connected'?'● 接続中':'○ 未接続';
+  if(manual) return;
+  if(state.url!==lastUrl){lastUrl=state.url;clear('接続中…');signature='';}
+  if(state.status!=='connected') {
+    const key=state.status;
+    if(signature!==key){signature=key;clear(state.status==='waiting'?'ChordTubeのプレーヤーを読み込み中です。曲を再生してください。':'ChordTubeの動画ページを開いてください。拡張を読み込んだ直後はページを再読み込みしてください。');$('song').textContent='ChordTubeで曲を開いてください';}
+    return;
+  }
+  const nextChanged=nextSymbol!==(state.next||'');
+  nextSymbol=state.next||'';
+  currentKey=state.key||'';modulationKey=state.modulationKey||'';
+  $('song').textContent=state.title; $('next').textContent=nextSymbol||'—';
+  const key=`${tabId}|${state.url}|${state.chord}`;
+  const chordChanged=signature!==key;
+  if(chordChanged){signature=key;setChord(state.chord);}
+  if(nextChanged && settings.view==='midi' && !chordChanged)render();
+  renderHarmony();
+  if(nextChanged)prepareNext(nextSymbol);
+}
+const feed=new LiveFeed(
+  tabId=>{
+    const port=chrome.tabs.connect(tabId,{name:'CHORDTUBE_WATCH'});
+    // Other sites have no content script; consume the expected disconnect error.
+    port.onDisconnect.addListener(()=>{void chrome.runtime.lastError;});
+    return port;
+  },
+  applyState
+);
+let busy=false, pollAgain=false, boundWindow=null;
 async function poll() {
-  if(busy) return; busy=true;
+  if(busy) {pollAgain=true;return;} busy=true;
   try {
     const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
-    if(tab?.id!==lastTab){lastTab=tab?.id;lastUrl=null;signature='';previous=null;if(!manual)clear('接続中…');}
-    let state;
-    try { state=await chrome.tabs.sendMessage(tab.id,{type:'CHORDTUBE_READ'}); }
-    catch { state={status:'unavailable'}; }
-    $('status').textContent=state.status==='connected'?'● 接続中':'○ 未接続';
-    if(manual) return;
-    if(state.url!==lastUrl){lastUrl=state.url;clear('接続中…');signature='';}
-    if(state.status!=='connected') {
-      const key=state.status;
-      if(signature!==key){signature=key;clear(state.status==='waiting'?'ChordTubeのプレーヤーを読み込み中です。曲を再生してください。':'ChordTubeの動画ページを開いてください。拡張を読み込んだ直後はページを再読み込みしてください。');$('song').textContent='ChordTubeで曲を開いてください';}
-      return;
-    }
-    const nextChanged=nextSymbol!==(state.next||'');
-    nextSymbol=state.next||'';
-    currentKey=state.key||'';modulationKey=state.modulationKey||'';
-    $('song').textContent=state.title; $('next').textContent=nextSymbol||'—';
-    const key=`${tab.id}|${state.url}|${state.chord}`;
-    if(signature!==key){signature=key;setChord(state.chord);}
-    if(nextChanged && settings.view==='midi')render();
-    renderHarmony();
+    boundWindow=tab?.windowId??null;
+    if(tab?.id!==lastTab){feed.stop();lastTab=tab?.id;lastUrl=null;signature='';previous=null;if(!manual)clear('接続中…');}
+    if(!tab?.id){applyState(lastTab,{status:'unavailable'});return;}
+    feed.watch(tab.id);
+    if(!feed.ready) await feed.fallback(tab.id,async()=>{
+      try { return await chrome.tabs.sendMessage(tab.id,{type:'CHORDTUBE_READ'}); }
+      catch { return {status:'unavailable'}; }
+    });
   } catch { if(!manual) clear('タブに接続できません。ChordTubeを開き直してください。'); }
-  finally {busy=false;}
+  finally {busy=false;if(pollAgain){pollAgain=false;poll();}}
 }
+chrome.tabs.onActivated?.addListener(info=>{
+  if(boundWindow!==null && info.windowId!==boundWindow)return;
+  feed.stop();lastTab=info.tabId;
+  if(!manual){lastUrl=null;signature='';clear('接続中…');}
+  poll();
+});
+chrome.tabs.onUpdated?.addListener((tabId,change)=>{
+  if(tabId===lastTab && change.status==='complete')poll();
+});
 async function init(){
   try{const stored=(await chrome.storage.local.get('preferences')).preferences;
     if(stored){settings.view=['fret','piano','midi'].includes(stored.view)?stored.view:'fret';settings.mode=['low','high','smooth'].includes(stored.mode)?stored.mode:'low';settings.inversion=[0,1,2,3].includes(stored.inversion)?stored.inversion:0;settings.midiSource=stored.midiSource==='guitar'?'guitar':'piano';}
   }catch{}
-  $('voicing-mode').value=settings.mode;$('inversion').value=settings.inversion;$('midi-source').value=settings.midiSource;render();poll();setInterval(poll,250);
+  $('voicing-mode').value=settings.mode;$('inversion').value=settings.inversion;$('midi-source').value=settings.midiSource;render();poll();setInterval(poll,1000);
 }
 init();
