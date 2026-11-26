@@ -13,6 +13,7 @@ test('degrees retain qualities, tensions, accidentals and slash bass',()=>{
   assert.equal(degreeForChord('C#dim','C major'),'♯Idim');
   assert.equal(degreeForChord('EbM7','C minor'),'IIIM7');
   assert.equal(degreeForChord('G7','C minor'),'V7');
+  assert.equal(degreeForChord('Am7-5','G major'),'IIm7-5');
   assert.equal(degreeForChord('N.C.','C major'),'');
   assert.equal(degreeForChord('C',''),'');
   assert.equal(degreeForChord('invalid','C major'),'');

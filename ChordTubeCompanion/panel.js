@@ -1,5 +1,5 @@
-import { parseChord, guitarVoicings, sortVoicings, pianoNotes, degreeForChord, NAMES } from './music.js';
-import { horizontalFret, midiRoll } from './visuals.js';
+import { parseChord, guitarVoicings, sortVoicings, pianoNotes, degreeForChord, scalePitchClasses, NAMES } from './music.js';
+import { horizontalFret, midiRoll, noteColor, noteNames } from './visuals.js';
 import { LiveFeed } from './live-feed.js';
 const $ = id => document.getElementById(id);
 let settings = { view: 'fret', mode: 'low', inversion: 0, midiSource: 'piano' };
@@ -21,22 +21,23 @@ const svg = body => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 24
 const text = (x,y,value,color='#d9e7db',size=14) => `<text x="${x}" y="${y}" fill="${color}" font-size="${size}" text-anchor="middle" font-family="monospace">${value}</text>`;
 function getPiano() { return pianoNotes(chord, Math.min(settings.inversion, chord.intervals.length-1)); }
 function snapshot() {
-  return {symbol:chord.symbol, piano:chord.empty?[]:getPiano(), guitar:shapes[index]?.notes.slice()||[]};
+  return {symbol:chord.symbol, key:currentKey, piano:chord.empty?[]:getPiano(), guitar:shapes[index]?.notes.slice()||[]};
 }
 function updateSnapshot() {
   if(chord && history.length) history[history.length-1]=snapshot();
 }
 function rollEntries() {
-  const entries=history.slice(-4).map((e,i,a)=>({symbol:e.symbol,notes:e[settings.midiSource],kind:i===a.length-1?'current':'history'}));
+  const entries=history.slice(-4).map((e,i,a)=>({symbol:e.symbol,key:e.key,notes:e[settings.midiSource],kind:i===a.length-1?'current':'history'}));
   if(nextSymbol && !manual) try {
     const next=parseChord(nextSymbol);
     const notes=settings.midiSource==='piano'?pianoNotes(next, next.empty?0:Math.min(settings.inversion,next.intervals.length-1)):
       sortVoicings(guitarVoicings(next),settings.mode,shapes[index])[0]?.notes || [];
-    entries.push({symbol:next.symbol,notes,kind:'next'});
+    entries.push({symbol:next.symbol,key:modulationKey||currentKey,notes,kind:'next'});
   } catch { /* Unrecognized next chord is not substituted. */ }
   return entries;
 }
 function drawPiano(notes) {
+  const scale=scalePitchClasses(currentKey);
   // Adaptive range includes the separate bass and every right-hand note.
   const start=Math.floor(Math.min(...notes)/12)*12, end=Math.floor(Math.max(...notes)/12)*12+11;
   const isBlack=n=>[1,3,6,8,10].includes(n%12);
@@ -44,12 +45,12 @@ function drawPiano(notes) {
   const w=280/whites.length; let body='';
   whites.forEach((n,i)=>{
     const on=notes.includes(n), x=10+i*w;
-    body+=`<rect x="${x}" y="48" width="${w-1}" height="142" rx="2" fill="${on?'#b8edb9':'#e5ebe5'}"/>`;
+    body+=`<rect x="${x}" y="48" width="${w-1}" height="142" rx="2" fill="${on?noteColor(n,chord.root,scale):'#e5ebe5'}"/>`;
     if(on || n%12===0) body+=text(x+w/2,177,`${NAMES[n%12]}${Math.floor(n/12)-1}`,'#244433',Math.min(9,w*.56));
   });
   for(let n=start;n<=end;n++) if(isBlack(n)) {
     const i=whites.indexOf(n-1), x=10+(i+1)*w-w*.32, on=notes.includes(n);
-    body+=`<rect x="${x}" y="48" width="${w*.64}" height="88" rx="2" fill="${on?'#74bd91':'#26312e'}"/>`;
+    body+=`<rect x="${x}" y="48" width="${w*.64}" height="88" rx="2" fill="${on?noteColor(n,chord.root,scale):'#26312e'}"/>`;
     if(on) body+=text(x+w*.32,119,'●','#152b1d',8);
   }
   body+=text(150,222,'左手ベース ＋ 右手コード','#9caf9f',12);
@@ -78,12 +79,12 @@ function render() {
   if(!chord || chord.empty) return;
   if(piano) {
     const notes=getPiano(); $('visual').innerHTML=drawPiano(notes);
-    $('notes').textContent=notes.map(n=>`${NAMES[n%12]}${Math.floor(n/12)-1}`).join(' · ');
+    $('notes').innerHTML=noteNames(notes,chord.root,currentKey,true);
     $('message').textContent='';
   } else if(shape) {
-    $('visual').innerHTML=horizontalFret(shape,chord.root);
-    $('notes').textContent=shape.notes.map(n=>NAMES[n%12]).join(' · ');
-    $('message').textContent='緑はルート、青はその他の構成音';
+    $('visual').innerHTML=horizontalFret(shape,chord.root,currentKey);
+    $('notes').innerHTML=noteNames(shape.notes,chord.root,currentKey);
+    $('message').textContent='緑：ルート / 青：構成音 / 赤：スケール外';
   } else $('message').textContent='15フレット以内・4フレット幅の候補がありません。鍵盤表示で構成音を確認できます。';
 }
 function setChord(symbol, force=false) {
@@ -143,13 +144,15 @@ function applyState(tabId,state) {
     return;
   }
   const nextChanged=nextSymbol!==(state.next||'');
+  const keyChanged=currentKey!==(state.key||'')||modulationKey!==(state.modulationKey||'');
   nextSymbol=state.next||'';
   currentKey=state.key||'';modulationKey=state.modulationKey||'';
   $('song').textContent=state.title; $('next').textContent=nextSymbol||'—';
   const key=`${tabId}|${state.url}|${state.chord}`;
   const chordChanged=signature!==key;
   if(chordChanged){signature=key;setChord(state.chord);}
-  if(nextChanged && settings.view==='midi' && !chordChanged)render();
+  if(keyChanged&&!chordChanged)updateSnapshot();
+  if(!chordChanged&&(keyChanged||(nextChanged&&settings.view==='midi')))render();
   renderHarmony();
   if(nextChanged)prepareNext(nextSymbol);
 }

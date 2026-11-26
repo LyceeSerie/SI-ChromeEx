@@ -1,8 +1,17 @@
 export const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 export const TUNING = [40, 45, 50, 55, 59, 64]; // 6th -> 1st string, E A D G B E
 const mod = n => ((n % 12) + 12) % 12;
+function parseKey(keyName) {
+  return /^([A-G][#b]*)(?:\s+(major|minor)|([m]))$/.exec((keyName||'').trim().replace(/♯/g,'#').replace(/♭/g,'b'));
+}
+export function scalePitchClasses(keyName) {
+  const key=parseKey(keyName);
+  if(!key)return null;
+  const intervals=key[2]==='minor'||key[3]==='m'?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11];
+  return intervals.map(n=>mod(pc(key[1])+n));
+}
 export function degreeForChord(symbol, keyName) {
-  const key = /^([A-G][#b]*)(?:\s+(major|minor)|([m]))$/.exec(keyName.trim().replace(/♯/g,'#').replace(/♭/g,'b'));
+  const key = parseKey(keyName);
   if(!key) return '';
   let chord;
   try {chord=parseChord(symbol);} catch {return '';}
@@ -24,12 +33,12 @@ function pc(note) {
   return m ? mod({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + [...m[2]].reduce((s, c) => s + (c === '#' ? 1 : -1), 0)) : null;
 }
 export function parseChord(input) {
-  const text = input.trim().replace(/♯/g, '#').replace(/♭/g, 'b').replace(/△|Δ/g, 'M').replace(/−/g, 'm');
+  const text = input.trim().replace(/♯/g, '#').replace(/♭/g, 'b').replace(/△|Δ/g, 'M').replace(/[−－](?=5)/g, '-').replace(/−/g, 'm');
   if (/^(N\.?C\.?|—|–|-|)$/i.test(text)) return { empty: true, symbol: text || '—', tones: [] };
   const m = /^([A-G][#b]*)([^/]*)(?:\/([A-G][#b]*))?$/.exec(text);
   if (!m) throw new Error('コード名を読み取れません。ChordTubeの表記を「コード名」にしてください。');
   const root = pc(m[1]), bass = m[3] ? pc(m[3]) : root;
-  let q = m[2].replace(/maj/g, 'M').replace(/min/g, 'm').replace(/ø/g, 'm7b5').replace(/°/g, 'dim');
+  let q = m[2].replace(/maj/g, 'M').replace(/min/g, 'm').replace(/ø/g, 'm7b5').replace(/°/g, 'dim').replace(/-5/g, 'b5');
   const match = /^(m|dim|aug|\+|sus2|sus4|sus)?(M13|M11|M9|M7|13|11|9|7|6|5)?(.*)$/.exec(q);
   const quality = match[1] || '', extension = match[2] || '';
   let tail = match[3], intervals = quality === 'm' ? [0, 3, 7] : quality === 'dim' ? [0, 3, 6] : /aug|\+/.test(quality) ? [0, 4, 8] : quality === 'sus2' ? [0, 2, 7] : /sus/.test(quality) ? [0, 5, 7] : [0, 4, 7];
