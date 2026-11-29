@@ -12,3 +12,6 @@
 .codex/
 node_modules/
 *.log
+
+# Generated release artifacts
+/dist/

@@ -4,6 +4,7 @@
   "version": "1.4.0",
   "description": "ChordTubeの再生中コードを横向きコードフォーム・鍵盤・MIDIピアノロールで表示します。",
   "minimum_chrome_version": "116",
+  "homepage_url": "https://github.com/LyceeSerie/SI-ChromeEx",
   "permissions": ["sidePanel", "storage"],
   "action": { "default_title": "ChordTube Companion を開く" },
   "background": { "service_worker": "background.js" },
